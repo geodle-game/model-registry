@@ -27,60 +27,52 @@ jobs:
           dotnet: true
           haskell: true
 
-      - name: Install huggingface-hub
-        run: pip install huggingface-hub
+      # 1. Install the new CLI
+      - name: Install Hugging Face CLI
+        run: |
+          pip install -U "huggingface_hub[cli]"
+          # 2. Verify it works
+          hf --help
 
-      # ---------------------------------------------------------------
-      # Download Qwen2.5-Coder-7B-Instruct Q4_K_M
-      # ---------------------------------------------------------------
+      # 3. Download Qwen using 'hf'
       - name: Download Qwen2.5-Coder
         run: |
           set -euo pipefail
           mkdir -p models/qwen
-          huggingface-cli download \
+          hf download \
             Qwen/Qwen2.5-Coder-7B-Instruct-GGUF \
             qwen2.5-coder-7b-instruct-q4_k_m.gguf \
-            --local-dir models/qwen \
-            --local-dir-use-symlinks False
+            --local-dir models/qwen
           ls -lh models/qwen
 
       - name: Split Qwen2.5-Coder into <2GB chunks
         run: |
           set -euo pipefail
           mkdir -p dist
-          # Split into 1500 MB parts to stay well under the 2 GB limit
           split -b 1500M -d --numeric-suffixes=1 --suffix-length=2 \
             models/qwen/qwen2.5-coder-7b-instruct-q4_k_m.gguf \
             dist/qwen2.5-coder-7b-instruct-Q4_K_M-part
           ls -lh dist/qwen*
 
-      # ---------------------------------------------------------------
-      # Download Granite 4.1 3B (Q4_K_M)
-      # ---------------------------------------------------------------
+      # 4. Download Granite using 'hf'
       - name: Download Granite
         run: |
           set -euo pipefail
           mkdir -p models/granite
-          # Replace with the exact repo/file if needed
-          huggingface-cli download \
+          hf download \
             ibm-granite/granite-4.1-3b-GGUF \
             granite-4.1-3b-q4_k_m.gguf \
-            --local-dir models/granite \
-            --local-dir-use-symlinks False
+            --local-dir models/granite
           ls -lh models/granite
 
       - name: Split Granite into <2GB chunks
         run: |
           set -euo pipefail
-          # Granite Q4_K_M is ~2.1 GB, so split into two ~1.05 GB parts
           split -b 1100M -d --numeric-suffixes=1 --suffix-length=2 \
             models/granite/granite-4.1-3b-q4_k_m.gguf \
             dist/granite-4.1-3b-Q4_K_M-part
           ls -lh dist/granite*
 
-      # ---------------------------------------------------------------
-      # Create release and upload all chunks
-      # ---------------------------------------------------------------
       - name: Create Release and Upload Assets
         uses: softprops/action-gh-release@v2
         with:
