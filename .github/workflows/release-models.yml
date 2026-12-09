@@ -27,15 +27,17 @@ jobs:
           dotnet: true
           haskell: true
 
-      # 1. Install the new CLI
       - name: Install Hugging Face CLI
         run: |
           pip install -U "huggingface_hub[cli]"
-          # 2. Verify it works
           hf --help
 
-      # 3. Download Qwen using 'hf'
+      # ---------------------------------------------------------------
+      # Qwen2.5-Coder-7B-Instruct (Q4_K_M)
+      # ---------------------------------------------------------------
       - name: Download Qwen2.5-Coder
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p models/qwen
@@ -54,25 +56,33 @@ jobs:
             dist/qwen2.5-coder-7b-instruct-Q4_K_M-part
           ls -lh dist/qwen*
 
-      # 4. Download Granite using 'hf'
-      - name: Download Granite
+      # ---------------------------------------------------------------
+      # Granite 4.1 3B (Unsloth Dynamic UD-Q4_K_XL)
+      # ---------------------------------------------------------------
+      - name: Download Granite (Unsloth)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p models/granite
           hf download \
-            ibm-granite/granite-4.1-3b-GGUF \
-            granite-4.1-3b-q4_k_m.gguf \
+            unsloth/granite-4.1-3b-GGUF \
+            granite-4.1-3b-UD-Q4_K_XL.gguf \
             --local-dir models/granite
           ls -lh models/granite
 
       - name: Split Granite into <2GB chunks
         run: |
           set -euo pipefail
-          split -b 1100M -d --numeric-suffixes=1 --suffix-length=2 \
-            models/granite/granite-4.1-3b-q4_k_m.gguf \
-            dist/granite-4.1-3b-Q4_K_M-part
+          # UD-Q4_K_XL is ~2.3 GB, so split into two ~1.15 GB parts
+          split -b 1150M -d --numeric-suffixes=1 --suffix-length=2 \
+            models/granite/granite-4.1-3b-UD-Q4_K_XL.gguf \
+            dist/granite-4.1-3b-UD-Q4_K_XL-part
           ls -lh dist/granite*
 
+      # ---------------------------------------------------------------
+      # Create release and upload all chunks
+      # ---------------------------------------------------------------
       - name: Create Release and Upload Assets
         uses: softprops/action-gh-release@v2
         with:
@@ -81,7 +91,7 @@ jobs:
           body: |
             Automated release of split model chunks.
             - Qwen2.5-Coder-7B-Instruct (Q4_K_M)
-            - Granite 4.1 3B (Q4_K_M)
+            - Granite 4.1 3B (Unsloth Dynamic UD-Q4_K_XL)
           files: dist/*.gguf*
           draft: false
           prerelease: false
