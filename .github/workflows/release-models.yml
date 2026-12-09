@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           split -b 1500M -d --numeric-suffixes=1 --suffix-length=2 \
+            --additional-suffix=.gguf \
             models/qwen/qwen2.5-coder-7b-instruct-q4_k_m.gguf \
             dist/qwen2.5-coder-7b-instruct-Q4_K_M-part
           ls -lh dist/qwen*
@@ -74,14 +75,28 @@ jobs:
       - name: Split Granite into <2GB chunks
         run: |
           set -euo pipefail
-          # UD-Q4_K_XL is ~2.3 GB, so split into two ~1.15 GB parts
           split -b 1150M -d --numeric-suffixes=1 --suffix-length=2 \
+            --additional-suffix=.gguf \
             models/granite/granite-4.1-3b-UD-Q4_K_XL.gguf \
             dist/granite-4.1-3b-UD-Q4_K_XL-part
           ls -lh dist/granite*
 
       # ---------------------------------------------------------------
-      # Create release and upload all chunks
+      # Guard: fail loudly if dist/ is empty or missing .gguf files
+      # ---------------------------------------------------------------
+      - name: Verify dist contents
+        run: |
+          set -euo pipefail
+          COUNT=$(find dist -maxdepth 1 -type f -name '*.gguf' | wc -l)
+          echo "Found $COUNT .gguf chunks"
+          find dist -maxdepth 1 -type f -name '*.gguf' -exec ls -lh {} \;
+          if [ "$COUNT" -lt 2 ]; then
+            echo "ERROR: expected at least 2 chunks, got $COUNT"
+            exit 1
+          fi
+
+      # ---------------------------------------------------------------
+      # Create/update release and upload all chunks
       # ---------------------------------------------------------------
       - name: Create Release and Upload Assets
         uses: softprops/action-gh-release@v2
@@ -92,7 +107,7 @@ jobs:
             Automated release of split model chunks.
             - Qwen2.5-Coder-7B-Instruct (Q4_K_M)
             - Granite 4.1 3B (Unsloth Dynamic UD-Q4_K_XL)
-          files: dist/*.gguf*
+          files: dist/*.gguf
           draft: false
           prerelease: false
         env:
