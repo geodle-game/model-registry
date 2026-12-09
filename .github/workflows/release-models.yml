@@ -1,0 +1,97 @@
+name: Publish Model Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (e.g., v1.0)'
+        required: true
+        default: 'v1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  download-and-split:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+
+      - name: Install huggingface-hub
+        run: pip install huggingface-hub
+
+      # ---------------------------------------------------------------
+      # Download Qwen2.5-Coder-7B-Instruct Q4_K_M
+      # ---------------------------------------------------------------
+      - name: Download Qwen2.5-Coder
+        run: |
+          set -euo pipefail
+          mkdir -p models/qwen
+          huggingface-cli download \
+            Qwen/Qwen2.5-Coder-7B-Instruct-GGUF \
+            qwen2.5-coder-7b-instruct-q4_k_m.gguf \
+            --local-dir models/qwen \
+            --local-dir-use-symlinks False
+          ls -lh models/qwen
+
+      - name: Split Qwen2.5-Coder into <2GB chunks
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # Split into 1500 MB parts to stay well under the 2 GB limit
+          split -b 1500M -d --numeric-suffixes=1 --suffix-length=2 \
+            models/qwen/qwen2.5-coder-7b-instruct-q4_k_m.gguf \
+            dist/qwen2.5-coder-7b-instruct-Q4_K_M-part
+          ls -lh dist/qwen*
+
+      # ---------------------------------------------------------------
+      # Download Granite 4.1 3B (Q4_K_M)
+      # ---------------------------------------------------------------
+      - name: Download Granite
+        run: |
+          set -euo pipefail
+          mkdir -p models/granite
+          # Replace with the exact repo/file if needed
+          huggingface-cli download \
+            ibm-granite/granite-4.1-3b-GGUF \
+            granite-4.1-3b-q4_k_m.gguf \
+            --local-dir models/granite \
+            --local-dir-use-symlinks False
+          ls -lh models/granite
+
+      - name: Split Granite into <2GB chunks
+        run: |
+          set -euo pipefail
+          # Granite Q4_K_M is ~2.1 GB, so split into two ~1.05 GB parts
+          split -b 1100M -d --numeric-suffixes=1 --suffix-length=2 \
+            models/granite/granite-4.1-3b-q4_k_m.gguf \
+            dist/granite-4.1-3b-Q4_K_M-part
+          ls -lh dist/granite*
+
+      # ---------------------------------------------------------------
+      # Create release and upload all chunks
+      # ---------------------------------------------------------------
+      - name: Create Release and Upload Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "Model Assets ${{ inputs.release_tag }}"
+          body: |
+            Automated release of split model chunks.
+            - Qwen2.5-Coder-7B-Instruct (Q4_K_M)
+            - Granite 4.1 3B (Q4_K_M)
+          files: dist/*.gguf*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
